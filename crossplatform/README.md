@@ -20,7 +20,7 @@ against either build (`scripts/conformance.py`).
 | --- | --- | --- |
 | Windows 10/11 | Hold **⇧ Shift** / **Ctrl** / **Alt** while dragging; the wheel appears under the cursor and you drop on a slice. No permissions or hooks are needed. | Explorer context menu › Citrus › Convert / Tools / Actions |
 | Linux, X11 | The same: the drag is read from the XDND selection. | Nautilus scripts › Citrus, Dolphin › Citrus |
-| Linux, Wayland | Other apps' drags are private on Wayland, so Citrus uses two standard pieces instead of watching: the **GlobalShortcuts portal** reports the wheel keys, and while one is held a transparent **layer-shell** overlay becomes the drop target under the pointer. The wheel appears where the drag is and you drop on a slice, as elsewhere. Works on Tileception, KDE Plasma, Hyprland, niri, COSMIC and Sway (with a portal backend that has GlobalShortcuts). Where either piece is missing (GNOME has no layer-shell), drop files on the **floating bubble** instead; then click a slice, with Tab for the other wheels. Apps running under XWayland still work like X11. | The keyboard shortcut below, and the same file manager entries |
+| Linux, Wayland | Other apps' drags are private on Wayland, so Citrus uses two standard pieces instead of watching: the **GlobalShortcuts portal** reports the wheel keys, and when one is tapped or held a transparent **layer-shell** overlay becomes the drop target under the pointer. The wheel appears where the drag is and you drop on a slice, as elsewhere. Works on Tileception, KDE Plasma, Hyprland, niri, COSMIC and Sway (with a portal backend that has GlobalShortcuts). Where either piece is missing (GNOME has no layer-shell), drop files on the **floating bubble** instead; then click a slice, with Tab for the other wheels. Apps running under XWayland still work like X11. | The keyboard shortcut below, and the same file manager entries |
 
 ### Wayland details
 
@@ -29,14 +29,16 @@ against either build (`scripts/conformance.py`).
   all on the overlay, so a tiling compositor does not tile or decorate them.
 - **Keys.** Citrus asks the portal for three shortcuts (Convert, Tools, Actions) and suggests the keys from
   Settings, which also shows what the desktop made of them. The desktop has the last word: KDE lists them under
-  Shortcuts, Tileception asks you to press the keys the first time. Not every desktop accepts a lone Shift, Ctrl or
-  Alt as a global shortcut (Tileception does not); pick a combination or a function key there.
-- **Press the key after the drag has started.** The wheel appears on the next pointer move, because that is when
-  the compositor hands the drag to the new surface.
+  Shortcuts, Tileception offers them the first time. Not every desktop accepts a lone Shift, Ctrl or Alt as a
+  global shortcut (Tileception 0.34 and older do not); pick a combination or a function key there.
+- **Tap or hold the key once the drag has started.** On most desktops the wheel appears on the next pointer move,
+  because that is when the compositor hands the drag to the new surface. After a tap, the overlay waits a moment
+  for that. Tileception after 0.34 does not need the move, and also takes a key held from before the drag.
 - **Dropping elsewhere still works.** Once the wheel is up only its square takes the drag. Move off it and it
   stays for a moment (as long as the key is held), so you can come back; then it goes.
 - **Copies only.** Citrus accepts the drag as a copy, never a move, so the source keeps its files.
-- If the key is pressed with no drag under way, the overlay removes itself as soon as the pointer touches it.
+- If the key is pressed with no drag under way, the overlay removes itself as soon as the pointer touches it, or
+  a moment after the key is let go.
 
 The pieces live in `citrus-wayland`: the portal client, the overlay, its panels, and a small CPU renderer that
 paints the same egui interface into their buffers.

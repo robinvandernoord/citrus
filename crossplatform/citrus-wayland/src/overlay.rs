@@ -49,6 +49,8 @@ use std::time::{Duration, Instant};
 const URI_LIST: &str = "text/uri-list";
 /// How long the wheel stays up once the drag has left it. Wayland does not say what became of the
 /// drag out there, so it cannot stay for as long as the drag lasts, as it does on macOS.
+///
+/// Also how long a tapped key waits for the drag to come onto the overlay.
 const LINGER: Duration = Duration::from_millis(1500);
 /// evdev's code for the left mouse button.
 const LEFT: u32 = 0x110;
@@ -139,6 +141,8 @@ fn run(
         egui,
         textures: raster::Textures::default(),
         held: None,
+        wanted: None,
+        waits_until: None,
         shift: false,
         overlay: None,
         up: None,
@@ -228,6 +232,10 @@ struct App {
     textures: raster::Textures,
     /// The shortcut that is down.
     held: Option<String>,
+    /// The shortcut that went down last: the wheel to open, also after a tap.
+    wanted: Option<String>,
+    /// When to stop waiting for a drag, once the key is up again.
+    waits_until: Option<Instant>,
     /// Shift, as the keyboard-driven wheel sees it.
     shift: bool,
     overlay: Option<Overlay>,
@@ -243,7 +251,9 @@ impl App {
     fn message(&mut self, msg: Msg) {
         match msg {
             Msg::Key { id, down: true } => {
-                self.held = Some(id);
+                self.held = Some(id.clone());
+                self.wanted = Some(id);
+                self.waits_until = None;
                 if self.up.as_ref().is_some_and(|up| up.click) {
                     // No drag can be under way: this wheel has the pointer.
                 } else if self.drag.as_ref().is_some_and(|d| d.files.is_some()) {
@@ -259,9 +269,9 @@ impl App {
             Msg::Key { id, down: false } => {
                 if self.held.as_deref() == Some(id.as_str()) {
                     self.held = None;
-                    // A wheel that is up stays; an overlay still waiting for a drag goes with the key.
-                    if self.up.is_none() {
-                        self.unmap();
+                    // A wheel that is up stays; an overlay still waiting for a drag does so a little longer.
+                    if self.up.is_none() && self.overlay.is_some() {
+                        self.waits_until = Some(Instant::now() + LINGER);
                     }
                 }
             }
@@ -332,6 +342,7 @@ impl App {
 
     fn unmap(&mut self) {
         self.drag = None;
+        self.waits_until = None;
         if self.up.take().is_some() {
             self.wheel.closed();
         }
@@ -349,9 +360,9 @@ impl App {
         self.overlay.as_ref().and_then(|o| o.size).map_or((x, y), |(w, h)| (clamp(x, w), clamp(y, h)))
     }
 
-    /// Lays the held wheel out for the drag's files and puts it under the pointer.
+    /// Lays the wanted wheel out for the drag's files and puts it under the pointer.
     fn show_wheel(&mut self) {
-        let (Some(id), Some(drag)) = (self.held.clone(), self.drag.as_ref()) else { return };
+        let (Some(id), Some(drag)) = (self.wanted.clone(), self.drag.as_ref()) else { return };
         let (Some(files), pointer) = (drag.files.clone(), drag.pointer) else { return };
         if self.overlay.is_none() || !self.wheel.open(&id, &files) {
             self.unmap();
@@ -482,11 +493,15 @@ impl App {
         let up = self.up.as_ref();
         let leaves = up.and_then(|up| up.left).filter(|_| self.held.is_none()).map(|at| at + LINGER);
         let frame = up.filter(|up| up.centre.is_some()).and_then(|up| Some(Instant::now() + self.wheel.next_frame(up.opened.elapsed())?));
-        self.panels.iter().filter_map(|p| p.due).chain(leaves).chain(frame).min()
+        self.panels.iter().filter_map(|p| p.due).chain(leaves).chain(self.waits_until).chain(frame).min()
     }
 
     fn tick(&mut self) {
         let now = Instant::now();
+        // Tapped, but no drag came.
+        if self.waits_until.is_some_and(|at| now >= at) {
+            self.unmap();
+        }
         // While the key is held the wheel waits for the drag to come back.
         if self.held.is_none() && self.up.as_ref().and_then(|up| up.left).is_some_and(|at| now >= at + LINGER) {
             self.unmap();
@@ -596,6 +611,7 @@ impl DataDeviceHandler for App {
         accept(&offer);
         self.drags += 1;
         self.read_files(&offer, self.drags);
+        self.waits_until = None;
         self.drag = Some(Drag { number: self.drags, pointer: (x, y), files: None });
         if let Some(up) = &mut self.up {
             up.left = None;
